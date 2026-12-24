@@ -2,12 +2,15 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <complex>
 
-// 26 bandas de 1/4 de octava con retención del máximo (RMS; una senoidal a escala completa = 0 dB).
+// Máximo retenido del PICO de cada banda (una senoidal a escala completa = 0 dB).
+// Filtros Butterworth de 1/4 de octava en una rejilla fija (50, 100, 200 Hz...): cada
+// frecuencia de la gráfica lee la banda de la rejilla que la contiene.
 class Analyzer
 {
 public:
-    static constexpr int numBands = 26, numStages = 3, maxChannels = 2;
+    static constexpr int numBands = 26, numStages = 2, maxChannels = 2;
     static constexpr float silence = -200.0f;
 
     Analyzer()
@@ -20,7 +23,6 @@ public:
     void prepare (double newSampleRate)
     {
         sampleRate = newSampleRate;
-        smoothing = 1.0 - std::exp (-1.0 / (0.1 * sampleRate));   // 100 ms
         for (auto& b : bands) b = Band();
     }
 
@@ -49,27 +51,24 @@ public:
             double best = 0.0;
             for (int ch = 0; ch < numChannels; ++ch)
             {
-                double ms = b.meanSquare[ch];
                 for (int n = 0; n < numSamples; ++n)
                 {
                     double x = input[ch][n];
                     for (int s = 0; s < numStages; ++s)
                     {
                         auto& z = b.state[ch][s];
-                        const double y = b.b0 * x + z[0];
-                        z[0] = z[1] - b.a1 * y;
-                        z[1] = -b.b0 * x - b.a2 * y;
+                        const double y = b.gain * x + z[0];
+                        z[0] = z[1] - b.a1[s] * y;
+                        z[1] = -b.gain * x - b.a2[s] * y;
                         x = y;
                     }
-                    ms += smoothing * (x * x - ms);
-                    if (ms > best) best = ms;
+                    if (std::abs (x) > best) best = std::abs (x);
                 }
-                b.meanSquare[ch] = ms;
             }
 
-            if (hold && best > 1.0e-20)
+            if (hold && best > 1.0e-10)
             {
-                const float db = (float) (10.0 * std::log10 (2.0 * best));
+                const float db = (float) (20.0 * std::log10 (best));
                 if (db > peak[i]) peak[i] = db;
             }
         }
@@ -80,30 +79,44 @@ private:
     {
         float freq = -1.0f;
         bool active = false;
-        double b0 = 0, a1 = 0, a2 = 0;
+        double gain = 0, a1[numStages] = {}, a2[numStages] = {};
         double state[maxChannels][numStages][2] = {};
-        double meanSquare[maxChannels] = {};
     };
 
     void design (Band& b, float f) const
     {
         b.freq = f;
-        b.active = f >= 10.0f && f < 0.45 * sampleRate;
-        if (! b.active) return;
+        b.active = false;
+        if (f < 10.0f) return;
 
+        using C = std::complex<double>;
         const double pi = 3.14159265358979323846;
-        const double totalQ = std::pow (2.0, 0.125) / (std::pow (2.0, 0.25) - 1.0);
-        const double q = totalQ * std::sqrt (std::pow (2.0, 1.0 / numStages) - 1.0);
-        const double w = 2.0 * pi * f / sampleRate;
-        const double alpha = std::sin (w) / (2.0 * q);
-        const double a0 = 1.0 + alpha;
-        b.b0 = alpha / a0;
-        b.a1 = -2.0 * std::cos (w) / a0;
-        b.a2 = (1.0 - alpha) / a0;
+        const double low = 100.0 * std::pow (2.0, std::floor (4.0 * std::log2 (f / 100.0) + 1.0e-4) / 4.0);
+        const double high = low * std::pow (2.0, 0.25);
+        if (high >= 0.49 * sampleRate) return;
+        b.active = true;
+
+        // Pasabanda Butterworth de 4 polos por transformación bilineal.
+        const double w1 = std::tan (pi * low / sampleRate), w2 = std::tan (pi * high / sampleRate);
+        const double width = w2 - w1, w0sq = w1 * w2;
+        const C half = 0.5 * width * std::polar (1.0, 0.75 * pi);
+        const C root = std::sqrt (half * half - w0sq);
+        const C poles[numStages] = { half + root, half - root };
+        const C z = std::polar (1.0, 2.0 * std::atan (std::sqrt (w0sq)));
+
+        double magnitude = 1.0;
+        for (int s = 0; s < numStages; ++s)
+        {
+            const C p = (1.0 + poles[s]) / (1.0 - poles[s]);
+            b.a1[s] = -2.0 * p.real();
+            b.a2[s] = std::norm (p);
+            magnitude *= std::abs ((z * z - 1.0) / (z * z + b.a1[s] * z + b.a2[s]));
+        }
+        b.gain = std::pow (magnitude, -1.0 / numStages);   // 0 dB en el centro
     }
 
     std::array<Band, numBands> bands;
     std::atomic<float> freq[numBands], peak[numBands];
     std::atomic<bool> frozen { false }, resetRequest { false };
-    double sampleRate = 48000.0, smoothing = 0.0;
+    double sampleRate = 48000.0;
 };
