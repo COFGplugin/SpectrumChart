@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="UTF-8">
+<title>Spectrum Chart — Carlos</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #f0f0f0;
+    padding: 20px;
+  }
+  h2 {
+    text-align: center;
+    color: #222;
+    margin-bottom: 16px;
+    font-size: 16px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  #chart-wrapper {
+    background: #fff;
+    border: 1px solid #ccc;
+    padding: 20px 20px 10px 60px;
+    position: relative;
+    margin-bottom: 16px;
+  }
+  #chart-area {
+    position: relative;
+    height: 340px;
+    border-left: 2px solid #333;
+    border-bottom: 2px solid #333;
+  }
+  .grid-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 1px;
+    background: #e0e0e0;
+    transform: translateY(50%);
+  }
+  .grid-label {
+    position: absolute;
+    left: -52px;
+    font-size: 11px;
+    line-height: 1;
+    color: #555;
+    transform: translateY(50%);
+    width: 46px;
+    text-align: right;
+  }
+  .ref-line-30 {
+    position: absolute;
+    left: 0; right: 0;
+    height: 0;
+    border-top: 1.5px dashed rgba(255, 0, 0, 0.7);
+    z-index: 4;
+    pointer-events: none;
+  }
+  #bars-container {
+    position: absolute;
+    bottom: 0; left: 0; right: 0; top: 0;
+    display: flex;
+    align-items: flex-end;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .bar-group {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    justify-content: flex-end;
+    position: relative;
+  }
+  .bar {
+    width: 100%;
+    background: #2255cc;
+    border-radius: 2px 2px 0 0;
+    transition: height 0.3s ease;
+    min-height: 0;
+  }
+  .bar-label-db {
+    position: absolute;
+    font-size: 10px;
+    color: #222;
+    text-align: center;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  #y-title {
+    position: absolute;
+    left: -48px;
+    top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    font-size: 11px;
+    color: #555;
+    white-space: nowrap;
+  }
+  #band-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .band-divider {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 2px;
+    background: #000;
+    z-index: 6;
+  }
+  .band-name {
+    position: absolute;
+    top: 4px;
+    transform: translateX(-50%);
+    font-size: 11px;
+    font-weight: 700;
+    color: #000;
+    background: rgba(255,255,255,0.85);
+    padding: 2px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+    z-index: 7;
+    letter-spacing: 0.3px;
+  }
+  #table-wrapper {
+    background: #fff;
+    border: 1px solid #ccc;
+    padding: 14px;
+    overflow-x: auto;
+    margin-bottom: 14px;
+  }
+  table { border-collapse: collapse; min-width: 100%; }
+  td { padding: 4px 4px; text-align: center; }
+  input[type="text"], input[type="number"] {
+    width: 72px;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    padding: 4px 5px;
+    font-size: 12px;
+    text-align: center;
+    background: #fafafa;
+  }
+  input:focus { outline: none; border-color: #2255cc; background: #fff; }
+  input.invalid { border-color: #cc3333; background: #fff0f0; }
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  button {
+    padding: 8px 18px;
+    border: none;
+    border-radius: 4px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button:hover { opacity: 0.85; }
+  #msg { font-size: 12px; margin-left: 10px; }
+  #freq-labels-row {
+    display: flex;
+    padding: 0 10px;
+    gap: 6px;
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script></head>
+<body>
+
+<div style="text-align:center; margin-bottom:12px;">
+  <input id="chart-title-input" type="text" value="TITULO_PLANTILLA" style="width:640px; max-width:96%; font-size:14px; font-weight:600;
+           text-align:center; border:1px solid #bbb; border-radius:4px;
+           padding:7px 12px; color:#222; background:#fff;" oninput="document.getElementById('chart-heading').textContent = this.value" placeholder="Escribe el título aquí...">
+</div>
+
+<div id="chart-wrapper">
+  <h2 id="chart-heading" style="margin-bottom:12px;">TITULO_PLANTILLA</h2>
+  <span id="y-title">Nivel (dB)</span>
+  <div id="chart-area">
+    <div id="grid-lines"></div>
+    <div id="band-overlay"></div>
+    <div id="bars-container"></div>
+  </div>
+  <div id="freq-labels-row"></div>
+</div>
+
+<div id="table-wrapper">
+  <table id="data-table">
+    <thead>
+      <tr id="header-row">
+        <td style="font-size:11px;color:#555;padding-right:8px;">Frecuencia (Hz)</td>
+      </tr>
+      <tr id="db-row">
+        <td style="font-size:11px;color:#555;padding-right:8px;">Nivel (dB)</td>
+      </tr>
+    </thead>
+  </table>
+</div>
+
+<div class="btn-row">
+  <button onclick="updateChart()" style="background:#2255cc;color:#fff;">▶ Actualizar gráfica</button>
+  <button onclick="savePlantilla()" style="background:#227744;color:#fff;">💾 Guardar plantilla</button>
+  <button onclick="resetAll()" style="background:#cc7700;color:#fff;">↺ Reiniciar todo</button>
+  <button onclick="exportChart()" style="background:#333;color:#fff;">⬇ Exportar imagen</button>
+  <span id="msg"></span>
+</div>
+
+<script>
+const DB_MIN   = -65;
+const DB_MAX   = 0;
+const DB_RANGE = DB_MAX - DB_MIN;
+const CHART_H  = 340;
+
+let PLANTILLA_TITULO = "TITULO_PLANTILLA";
+let PLANTILLA_FREQS  = ["30","50","80","100","150","200","250","300","350","400","500","600","700","850","1k","1.5k","2k","2.5k","3k","4k","5k","6k","7k","8k","10k","12k"];
+
+let bands = PLANTILLA_FREQS.map(f => ({ freq: f, db: "" }));
+
+const FREQ_BANDS = [
+  { name: "Sub-graves",    min: 20,    max: 60    },
+  { name: "Graves",        min: 60,    max: 250   },
+  { name: "Medios-graves", min: 250,   max: 500   },
+  { name: "Medios",        min: 500,   max: 2000  },
+  { name: "Medios-agudos", min: 2000,  max: 5000  },
+  { name: "Agudos",        min: 5000,  max: 10000 },
+  { name: "Aire",          min: 10000, max: 20000 }
+];
+
+function parseFreqToHz(str) {
+  if (!str && str !== 0) return NaN;
+  let s = String(str).trim().toLowerCase().replace(/\s/g, "");
+  if (s === "") return NaN;
+  if (s.endsWith("k")) {
+    const n = parseFloat(s.slice(0, -1));
+    return isNaN(n) ? NaN : n * 1000;
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? NaN : n;
+}
+
+function buildBandOverlay() {
+  const overlay = document.getElementById("band-overlay");
+  overlay.innerHTML = "";
+  if (bands.length === 0) return;
+
+  const n = bands.length;
+  const PAD = 10;
+  const GAP = 6;
+  const totalW = overlay.clientWidth;
+  if (totalW === 0) return;
+
+  const usableW = totalW - PAD * 2 - GAP * (n - 1);
+  const colW    = usableW / n;
+
+  const colLeft   = i => PAD + i * (colW + GAP);
+  const colCenter = i => colLeft(i) + colW / 2;
+
+  function hzToX(hz) {
+    for (let i = 0; i < n; i++) {
+      const fVal = parseFreqToHz(bands[i].freq);
+      if (!isNaN(fVal) && Math.abs(fVal - hz) < 0.01) {
+        return colLeft(i) + colW + GAP / 2;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const fA = parseFreqToHz(bands[i].freq);
+      if (isNaN(fA)) continue;
+      const fB = (i + 1 < n) ? parseFreqToHz(bands[i + 1].freq) : fA;
+
+      if (hz < fA && i === 0) return colLeft(0);
+
+      if (i + 1 < n && !isNaN(fB) && hz > fA && hz < fB) {
+        const t = (hz - fA) / (fB - fA);
+        const xA = colLeft(i) + colW;
+        const xB = colLeft(i + 1);
+        return xA + t * (xB - xA);
+      }
+      if (i === n - 1 && hz > fA) return colLeft(n - 1) + colW;
+    }
+    return colLeft(n - 1) + colW;
+  }
+
+  for (let k = 1; k < FREQ_BANDS.length; k++) {
+    const cutHz = FREQ_BANDS[k].min;
+    const x = hzToX(cutHz);
+    const line = document.createElement("div");
+    line.className = "band-divider";
+    line.style.left = x + "px";
+    overlay.appendChild(line);
+  }
+
+  FREQ_BANDS.forEach((band, idx) => {
+    const xStart = (idx === 0)
+      ? colLeft(0)
+      : hzToX(band.min);
+    const xEnd = (idx === FREQ_BANDS.length - 1)
+      ? colLeft(n - 1) + colW
+      : hzToX(band.max);
+    const xCenter = (xStart + xEnd) / 2;
+
+    const lbl = document.createElement("div");
+    lbl.className = "band-name";
+    lbl.textContent = band.name;
+    lbl.style.left = xCenter + "px";
+    overlay.appendChild(lbl);
+  });
+}
+
+function buildGrid() {
+  const area = document.getElementById("chart-area");
+  document.querySelectorAll(".grid-line,.grid-label,.ref-line-30").forEach(e => e.remove());
+  for (let db = DB_MAX; db >= DB_MIN; db -= 5) {
+    const pct  = dbToPercent(db);
+    const line = document.createElement("div");
+    line.className    = "grid-line";
+    line.style.bottom = pct + "%";
+    const lbl = document.createElement("div");
+    lbl.className    = "grid-label";
+    lbl.style.bottom = pct + "%";
+    lbl.textContent  = db === 0 ? "0" : db;
+    area.appendChild(line);
+    area.appendChild(lbl);
+  }
+
+  // Línea de referencia roja segmentada a -30 dB
+  const refLine = document.createElement("div");
+  refLine.className = "ref-line-30";
+  refLine.style.bottom = dbToPercent(-30) + "%";
+  area.appendChild(refLine);
+}
+
+function dbToPercent(db) {
+  return ((db - DB_MIN) / DB_RANGE) * 100;
+}
+
+function buildTable() {
+  const hRow  = document.getElementById("header-row");
+  const dbRow = document.getElementById("db-row");
+  while (hRow.children.length  > 1) hRow.removeChild(hRow.lastChild);
+  while (dbRow.children.length > 1) dbRow.removeChild(dbRow.lastChild);
+
+  bands.forEach((b, i) => {
+    const tdF = document.createElement("td");
+    const inF = document.createElement("input");
+    inF.type  = "text";
+    inF.value = b.freq;
+    inF.id    = "freq-" + i;
+    inF.onchange = () => { bands[i].freq = inF.value.trim(); };
+    tdF.appendChild(inF);
+    hRow.appendChild(tdF);
+
+    const tdD = document.createElement("td");
+    const inD = document.createElement("input");
+    inD.type        = "number";
+    inD.min         = DB_MIN;
+    inD.max         = DB_MAX;
+    inD.step        = "0.1";
+    inD.placeholder = "dB";
+    inD.value       = b.db;
+    inD.id          = "db-" + i;
+    inD.oninput = () => {
+      const v = parseFloat(inD.value);
+      if (inD.value === "" || (v >= DB_MIN && v <= DB_MAX)) {
+        inD.classList.remove("invalid");
+        bands[i].db = inD.value;
+      } else {
+        inD.classList.add("invalid");
+      }
+    };
+    tdD.appendChild(inD);
+    dbRow.appendChild(tdD);
+  });
+}
+
+function buildBars() {
+  const container = document.getElementById("bars-container");
+  const freqRow   = document.getElementById("freq-labels-row");
+  container.innerHTML = "";
+  freqRow.innerHTML   = "";
+
+  bands.forEach((b) => {
+    const db     = parseFloat(b.db);
+    const hasVal = b.db !== "" && !isNaN(db) && db >= DB_MIN && db <= DB_MAX;
+    const barH   = hasVal ? dbToPercent(db) : 0;
+    const barPx  = (barH / 100) * CHART_H;
+
+    const grp = document.createElement("div");
+    grp.className      = "bar-group";
+    grp.style.position = "relative";
+
+    const lblDb = document.createElement("div");
+    lblDb.className    = "bar-label-db";
+    lblDb.textContent  = hasVal ? Math.round(db) + " dB" : "";
+    lblDb.style.bottom = (barPx + 4) + "px";
+    grp.appendChild(lblDb);
+
+    const bar = document.createElement("div");
+    bar.className    = "bar";
+    bar.style.height = barPx + "px";
+    grp.appendChild(bar);
+
+    container.appendChild(grp);
+
+    const lf = document.createElement("div");
+    lf.style.flex      = "1";
+    lf.style.textAlign = "center";
+    lf.style.fontSize  = "10px";
+    lf.style.color     = "#444";
+    lf.style.marginTop = "4px";
+    lf.textContent     = b.freq ? b.freq + " Hz" : "—";
+    freqRow.appendChild(lf);
+  });
+
+  buildBandOverlay();
+}
+
+function updateChart() {
+  bands.forEach((b, i) => {
+    const inF = document.getElementById("freq-" + i);
+    const inD = document.getElementById("db-"   + i);
+    if (inF) b.freq = inF.value.trim();
+    if (inD) b.db   = inD.value;
+  });
+  let ok = true;
+  bands.forEach((b, i) => {
+    const inD = document.getElementById("db-" + i);
+    if (b.db !== "") {
+      const v = parseFloat(b.db);
+      if (isNaN(v) || v < DB_MIN || v > DB_MAX) {
+        if (inD) inD.classList.add("invalid");
+        ok = false;
+      }
+    }
+  });
+  if (!ok) {
+    showMsg("⚠ Algunos valores de dB están fuera del rango (0 a -65).", "#cc3333");
+    return;
+  }
+  showMsg("", "");
+  buildBars();
+}
+
+function resetAll() {
+  if (!confirm("¿Reiniciar todo? Solo se borrarán los valores de dB.\nEl título y las frecuencias de la plantilla se conservan.")) return;
+  bands = PLANTILLA_FREQS.map(f => ({ freq: f, db: "" }));
+  document.getElementById("chart-title-input").value = PLANTILLA_TITULO;
+  document.getElementById("chart-heading").textContent = PLANTILLA_TITULO;
+  showMsg("", "");
+  buildTable();
+  buildBars();
+}
+
+function savePlantilla() {
+  bands.forEach((b, i) => {
+    const inF = document.getElementById("freq-" + i);
+    if (inF) b.freq = inF.value.trim();
+  });
+  const titulo = document.getElementById("chart-title-input").value.trim() || "Sin título";
+  const freqs  = bands.map(b => b.freq);
+
+  const htmlActual = document.documentElement.outerHTML;
+  const freqsJSON  = JSON.stringify(freqs);
+  let nuevoHTML = htmlActual
+    .replace(/let PLANTILLA_TITULO = ".*?";/, 'let PLANTILLA_TITULO = ' + JSON.stringify(titulo) + ';')
+    .replace(/let PLANTILLA_FREQS\s*=\s*\[.*?\];/, 'let PLANTILLA_FREQS  = ' + freqsJSON + ';')
+    .replace(/(<input id="chart-title-input"[^>]*value=")[^"]*(")/,
+             '$1' + titulo.replace(/"/g, '&quot;') + '$2')
+    .replace(/(<h2 id="chart-heading"[^>]*>)[^<]*(<\/h2>)/,
+             '$1' + titulo + '$2');
+
+  const blob = new Blob([nuevoHTML], { type: "text/html;charset=utf-8" });
+  const url  = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href     = url;
+  link.download = "spectrum_chart.html";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+  showMsg("✓ Plantilla guardada — reemplaza el archivo anterior con este.", "#227744");
+  setTimeout(() => showMsg("", ""), 5000);
+}
+
+function exportChart() {
+  updateChart();
+  const cargarScript = () => {
+    return new Promise(resolve => {
+      if (window.html2canvas) { resolve(); return; }
+      const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+      s.onload = resolve;
+      document.head.appendChild(s);
+    });
+  };
+  cargarScript().then(() => {
+    html2canvas(document.getElementById("chart-wrapper"), {
+      scale: 3,
+      backgroundColor: "#ffffff",
+      useCORS: true,
+    }).then(canvas => {
+      const titulo       = document.getElementById("chart-title-input").value.trim() || "spectrum_chart";
+      const nombreArchivo = titulo.replace(/[^a-zA-Z0-9áéíóúüñÁÉÍÓÚÜÑ\s\-_]/g, "").trim();
+      const link = document.createElement("a");
+      link.download = nombreArchivo + ".png";
+      link.href     = canvas.toDataURL("image/png");
+      link.click();
+      showMsg("✓ Imagen exportada.", "#227744");
+      setTimeout(() => showMsg("", ""), 3000);
+    });
+  });
+}
+
+function showMsg(txt, color) {
+  const m = document.getElementById("msg");
+  m.textContent = txt;
+  m.style.color = color;
+}
+
+buildGrid();
+buildTable();
+buildBars();
+window.addEventListener("resize", () => { buildBandOverlay(); });
+</script>
+
+</body></html>
