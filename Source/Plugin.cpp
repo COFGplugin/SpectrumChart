@@ -96,6 +96,7 @@ private:
             .withEventListener ("freeze",   [this] (const juce::var& v) { processor.analyzer.setFrozen ((bool) v); lastSent.clear(); })
             .withEventListener ("reset",    [this] (const juce::var&)   { processor.analyzer.reset(); })
             .withEventListener ("offset",   [this] (const juce::var& v) { settings->setValue ("offset", (double) v); lastSent.clear(); })
+            .withEventListener ("stem",     [this] (const juce::var& v) { settings->setValue ("stem", (bool) v); settings->saveIfNeeded(); lastSent.clear(); })
             .withEventListener ("template", [this] (const juce::var& v) { settings->setValue ("template", juce::JSON::toString (v)); settings->saveIfNeeded(); })
             .withEventListener ("folder",   [this] (const juce::var&)   { chooseFolder ({}, {}); })
             .withEventListener ("png",      [this] (const juce::var& v) { savePng (v); });
@@ -106,6 +107,7 @@ private:
         auto* o = new juce::DynamicObject();
         o->setProperty ("template", juce::JSON::parse (settings->getValue ("template")));
         o->setProperty ("offset", settings->getDoubleValue ("offset", 0.0));
+        o->setProperty ("stem", settings->getBoolValue ("stem", false));
         o->setProperty ("frozen", processor.analyzer.isFrozen());
         web.emitEventIfBrowserIsVisible ("init", juce::var (o));
         lastSent.clear();
@@ -124,11 +126,14 @@ private:
         if (! ready) return;
 
         const float offset = (float) settings->getDoubleValue ("offset", 0.0);
+        const bool stem = settings->getBoolValue ("stem", false);
         juce::Array<juce::var> values;
         for (int i = 0; i < Analyzer::numBands; ++i)
         {
             const float db = processor.analyzer.getPeakDb (i);
-            values.add (db <= Analyzer::silence ? -200 : juce::roundToInt (db + offset));
+            const float hz = processor.analyzer.getFrequency (i);
+            values.add (db <= Analyzer::silence ? -200 : Analyzer::toDisplayDb (db + offset
+                           + (stem ? Analyzer::stemCompensationDb (hz) : 0.0f), hz));
         }
 
         const auto text = juce::JSON::toString (juce::var (values), true);

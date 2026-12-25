@@ -2,7 +2,7 @@
 (() => {
   const send = (name, data) => window.__JUCE__.backend.emitEvent(name, data ?? 0);
   const on = (name, fn) => window.__JUCE__.backend.addEventListener(name, fn);
-  let frozen = false;
+  let frozen = false, stem = false;
 
   // "Exportar imagen" y "Guardar plantilla" descargan con un enlace: aquí lo recibe el plugin.
   const click = HTMLAnchorElement.prototype.click;
@@ -31,6 +31,7 @@
       '<button id="p-freeze" style="background:#2255cc;color:#fff;">❄ Freeze</button>' +
       '<button id="p-reset" style="background:#cc7700;color:#fff;">⟲ Reiniciar máximos</button>' +
       '<button id="p-folder" style="background:#777;color:#fff;">📁 Carpeta</button>' +
+      '<button id="p-stem" style="color:#fff;"></button>' +
       '<label style="font-size:12px;color:#555;">Ajuste (dB) <input id="p-offset" type="number" step="1" min="-24" max="24" value="0"></label>' +
       '<span id="p-status" style="font-size:12px;color:#227744;"></span>';
     document.body.prepend(bar);
@@ -41,6 +42,12 @@
       $("p-freeze").style.background = frozen ? "#cc3333" : "#2255cc";
     };
     $("p-freeze").onclick = () => { frozen = !frozen; paintFreeze(); send("freeze", frozen); };
+    const paintStem = () => {
+      $("p-stem").textContent = "Compensar stem: " + (stem ? "SÍ" : "NO");
+      $("p-stem").style.background = stem ? "#227744" : "#777";
+    };
+    paintStem();
+    $("p-stem").onclick = () => { stem = !stem; paintStem(); send("stem", stem); };
     $("p-reset").onclick = () => send("reset");
     $("p-folder").onclick = () => send("folder");
     $("p-offset").onchange = e => send("offset", parseFloat(e.target.value) || 0);
@@ -70,6 +77,8 @@
       }
       frozen = !!s.frozen;
       paintFreeze();
+      stem = !!s.stem;
+      paintStem();
       $("p-offset").value = s.offset;
       sendFreqs();
     });

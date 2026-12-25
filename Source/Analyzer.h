@@ -31,6 +31,25 @@ public:
     bool isFrozen() const               { return frozen; }
     void reset()                        { resetRequest = true; }
     float getPeakDb (int i) const       { return peak[i]; }
+    float getFrequency (int i) const    { return freq[i]; }
+
+    // Compensación estimada del brillo que se pierde al separar stems:
+    // 0 dB hasta 2 kHz, +0.5 dB en 5 kHz y +1 dB desde 10 kHz.
+    static float stemCompensationDb (float hz)
+    {
+        if (hz <= 2000.0f)  return 0.0f;
+        if (hz >= 10000.0f) return 1.0f;
+        return hz < 5000.0f ? 0.5f * std::log (hz / 2000.0f) / std::log (2.5f)
+                            : 0.5f + 0.5f * std::log2 (hz / 5000.0f);
+    }
+
+    // Número entero de la gráfica. De 2 a 8 kHz redondea hacia arriba, para que el
+    // brillo nunca se muestre por debajo de lo medido (queda como máximo 1 dB por encima).
+    static int toDisplayDb (float db, float hz)
+    {
+        if (hz >= 2000.0f && hz <= 8000.0f) return (int) std::ceil (db - 0.05f);
+        return (int) std::lround (db);
+    }
 
     void process (const float* const* input, int numChannels, int numSamples)
     {
